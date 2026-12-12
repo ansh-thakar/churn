@@ -7,7 +7,7 @@ COPY requirements-api.txt .
 
 RUN pip install --no-cache-dir -r requirements-api.txt
 
-COPY api/./api
+COPY api/ ./api
 COPY model/ ./model/
 
 
