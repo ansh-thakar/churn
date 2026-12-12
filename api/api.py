@@ -2,19 +2,23 @@ from fastapi import FastAPI,HTTPException
 from pydantic import BaseModel,Field ,computed_field
 from typing import Annotated,Literal,Optional
 from fastapi.responses import JSONResponse
+from pathlib import Path
 import json
 import joblib
 import pandas as pd
 
+
+ 
+
 class UserInput(BaseModel):
-    Geography :Annotated[str,Field(...,description='Country Of Customer',example=['France'])]          
+    Geography :Annotated[str,Field(...,description='Country Of Customer')]          
     Gender :Annotated[str,Field(...,description='Gender of The Customer')]
     Age:Annotated[int,Field(...,description='Age of The Customer')]
-    Tenure:Annotated[int,Field(...,description='No of Years in This Company',example=[4])]              
+    Tenure:Annotated[int,Field(...,description='No of Years in This Company')]              
     Balance:Annotated[float,Field(...,description='Customer Account Balance')]          
     NumOfProducts:Annotated[int,Field(...,description='No of Products Customer Use of This Company')]    
-    HasCrCard:Annotated[int,Field(...,description='Customer Have Credit Card?',example=[1,0])]
-    IsActiveMember:Annotated[int,Field(...,description='Is the Customer Active Member of Company',example=[1,0])]     
+    HasCrCard:Annotated[int,Field(...,description='Customer Have Credit Card?')]
+    IsActiveMember:Annotated[int,Field(...,description='Is the Customer Active Member of Company')]     
     EstimatedSalary:Annotated[float,Field(...,description='Salary Of Customer Monthly')]
     CreditScore:Annotated[int,Field(...,description='Credit Score of Customer')]
 
@@ -23,10 +27,15 @@ app = FastAPI(
     description="FastAPI endpoint receiving pre-engineered feature vectors from Streamlit.",
     version="1.0.0",
 )
-def load_model():
-    artifact = joblib.load(r"C:\Users\Ansht\Downloads\churn\model\bank_churn_model.joblib")
-    print(artifact.keys())  # Check terminal if 'model' gives a KeyError
-    return artifact["model"]
+
+MODEL_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "model"
+    / "bank_churn_model.joblib"
+)
+artifact = joblib.load(MODEL_PATH)
+model = artifact["model"]
+threshold = artifact.get("threshold", 0.60)
 
 
 @app.get('/')
@@ -45,7 +54,6 @@ def health_check():
 
 @app.post('/predict')
 def predict(data:UserInput):
-    model=load_model()
     input_df=pd.DataFrame([{
         'Geography':data.Geography,
         'Gender': data.Gender,
@@ -58,6 +66,7 @@ def predict(data:UserInput):
         'EstimatedSalary':data.EstimatedSalary,
         'CreditScore':data.CreditScore
     }])
-    output=model.predict(input_df)
+    prob = float(model.predict_proba(input_df)[:, 1][0])
+    output = int(prob >= threshold)
 
-    return JSONResponse(status_code=200,content= {'Churn':int(output[0])})
+    return JSONResponse(status_code=200, content={"Churn": output})
