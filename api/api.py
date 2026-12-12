@@ -45,7 +45,7 @@ def home():
 
 @app.get('/health')
 def health_check():
-    if load_model() is None:
+    if model is None:
         return {'message':'Model Not Initalised'}
     else:
         return {'message':'Bank Churn Api Working Succesfully!!'}
