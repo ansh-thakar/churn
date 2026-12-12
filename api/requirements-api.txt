@@ -2,6 +2,6 @@ fastapi==0.141.1
 uvicorn
 pydantic==2.12.5
 pandas
-scikit-learn==1.8.0
+scikit-learn
 xgboost
 joblib
