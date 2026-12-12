@@ -1,98 +1,145 @@
-# Bank Customer Churn: SQL Analysis and XGBoost Model
+# Bank Customer Churn: SQL Analysis, XGBoost Model & Full-Stack Deployment
 
-An end-to-end analysis of why bank customers leave and a model that predicts who is likely to leave. The project has two parts: SQL queries that find the churn patterns, and an XGBoost classifier with a validated decision threshold.
+An end-to-end data science and machine learning application that uncovers why bank customers leave and serves real-time churn predictions through a **FastAPI** backend and **Streamlit** frontend.
+
+---
 
 ## Dataset
 
-Bank Customer Churn Modelling dataset (public Kaggle dataset): 10,000 customers, 10 usable features, and a binary target `Churn` (1 = customer left, 0 = customer stayed).
+Bank Customer Churn Modelling dataset (public Kaggle dataset): **10,000 customers**, **10 usable features**, and a binary target `Churn` (`1` = customer left, `0` = customer stayed).
 
-- Features used: CreditScore, Geography, Gender, Age, Tenure, Balance, NumOfProducts, HasCrCard, IsActiveMember, EstimatedSalary
-- Removed as identifiers: RowNumber, CustomerId, Surname
-- No missing values
-- About 20% of customers churned (imbalanced target)
+- **Features used:** `CreditScore`, `Geography`, `Gender`, `Age`, `Tenure`, `Balance`, `NumOfProducts`, `HasCrCard`, `IsActiveMember`, `EstimatedSalary`
+- **Removed as identifiers:** `RowNumber`, `CustomerId`, `Surname`
+- **Data quality:** No missing values; ~20% overall churn rate (imbalanced target)
 
-## Part 1: SQL Analysis
+---
 
-All queries are in the [`sql/`](sql/) folder (MySQL syntax, using GROUP BY, CASE WHEN, CTEs and a window function). For each "churn by X" query I report total customers, churned customers and churn rate %, because churn rate is more reliable than raw counts when group sizes differ.
+## Part 1: SQL Exploratory Analysis
+
+All queries are located in [`sql/queries.sql`](sql/queries.sql) (written in MySQL syntax using `GROUP BY`, `CASE WHEN`, CTEs, and window functions). Each segment reports total customers, churned customers, and churn rate (%) to account for differing group sizes.
 
 | Question | Finding |
-|---|---|
-| Overall churn rate | About 20% of customers churned |
-| Churn by country | Germany 32.44% (814 of 2,509), France 16.16% (810 of 5,014), Spain 16.67% (413 of 2,477) |
-| Churn by age group | The 46-60 group churns the most, at about 51% |
-| Churn by number of products | Customers with 3-4 products churn heavily. The 4-product segment shows 100% churn but contains few customers, so this figure should be read cautiously |
-| Churn by activity | Inactive members churn more than active members |
-| Balance | Churned customers had a higher average balance than retained customers |
-| Money leaving the bank | About a quarter of the total balance belonged to customers who churned |
-| Riskiest segment (Geography + age group, ranked with a window function) | The 46-60 age group ranks as the riskiest in every country, especially Germany |
+| :--- | :--- |
+| **Overall churn rate** | ~20% of customers churned |
+| **Churn by country** | **Germany:** 32.44% (814 of 2,509) · **France:** 16.16% (810 of 5,014) · **Spain:** 16.67% (413 of 2,477) |
+| **Churn by age group** | The **46–60** age group churns the most (~51%) |
+| **Churn by number of products** | Customers with 3–4 products churn heavily (4-product segment shows 100% churn, though sample size is small) |
+| **Churn by activity** | Inactive members churn significantly more than active members |
+| **Account balance** | Churned customers carried a higher average balance than retained customers |
+| **Balance at risk** | Roughly one-quarter of the bank's total balance belonged to customers who churned |
+| **Riskiest segment (Geography × Age)** | Ranked via window function: the **46–60** age group is the highest-risk segment across every country, led by Germany |
 
-These are descriptive patterns in one dataset. They show where churn is concentrated, not why it happens.
+*Note: These findings highlight descriptive patterns and correlations within this dataset rather than causal drivers.*
 
-## Part 2: Machine Learning Model
+---
+
+## Part 2: Machine Learning Pipeline
 
 ### Workflow
 
-1. Dropped identifier columns and checked data types and missing values.
-2. Split the data with a stratified split: 80% train / 20% test. The training portion was split again (75% / 25%) into a fitting set and a validation set, so the final model was fitted on 6,000 rows, validated on 2,000 and tested on 2,000.
-3. Built a scikit-learn `Pipeline`: `OneHotEncoder` for Geography and Gender (`drop='first'`, `handle_unknown='ignore'`) followed by an `XGBClassifier`.
-4. Handled class imbalance with XGBoost's `scale_pos_weight` (ratio of negative to positive training samples, about 3.9).
-5. Tuned hyperparameters with `GridSearchCV` (3-fold cross-validation, 48 parameter combinations) on the fitting set only.
-6. Chose the decision threshold (0.60) on the validation set by comparing precision, recall and F1 across thresholds. The test set was used once, at the end.
-7. Saved the tuned pipeline and the threshold together with Joblib (`bank_churn_model.joblib`).
+1. **Data Cleaning:** Removed identifier columns (`RowNumber`, `CustomerId`, `Surname`) and verified data types.
+2. **Stratified Splitting:** Split 80% train / 20% test, then split the training set 75% / 25% into fitting and validation sets (**6,000 train / 2,000 validation / 2,000 test**).
+3. **Preprocessing & Modeling:** Built a Scikit-learn `Pipeline` with `OneHotEncoder` (`drop='first'`, `handle_unknown='ignore'`) for `Geography` and `Gender`, followed by an `XGBClassifier`.
+4. **Class Imbalance Handling:** Applied XGBoost's `scale_pos_weight` (~3.9, matching the negative-to-positive training ratio).
+5. **Hyperparameter Tuning:** Ran 3-fold `GridSearchCV` across 48 parameter combinations strictly on the fitting set.
+6. **Threshold Optimization:** Selected an optimal decision threshold of **0.60** on the validation set to balance precision and recall before evaluating once on the test set.
+7. **Serialization:** Exported the fitted pipeline and threshold together using Joblib (`model/bank_churn_model.joblib`).
 
-### Results (test set, 2,000 customers, threshold 0.60)
+### Test Set Results (2,000 Customers, Threshold = 0.60)
 
-| Model | Accuracy | Churn precision | Churn recall | Churn F1 |
-|---|---:|---:|---:|---:|
-| Baseline XGBoost (untuned, default 0.50 threshold) | 0.81 | 0.53 | 0.70 | 0.60 |
-| Tuned XGBoost + validated threshold (final) | 0.84 | 0.61 | 0.65 | 0.63 |
+| Model | Accuracy | Churn Precision | Churn Recall | Churn F1 |
+| :--- | :---: | :---: | :---: | :---: |
+| **Baseline XGBoost** *(untuned, 0.50 threshold)* | 0.81 | 0.53 | 0.70 | 0.60 |
+| **Tuned XGBoost + Validated Threshold** *(final)* | **0.84** | **0.61** | **0.65** | **0.63** |
 
-Validation F1 (0.63) and test F1 (0.63) are consistent.
+*Validation F1 (0.63) and Test F1 (0.63) remain consistent, confirming minimal overfitting.*
 
-Confusion matrix for the final model:
+### Confusion Matrix (Final Model)
 
-| | Predicted: stays | Predicted: churns |
-|---|---:|---:|
-| **Actually stayed** | 1,426 | 167 |
-| **Actually churned** | 144 | 263 |
+| | Predicted: Stays (0) | Predicted: Churns (1) |
+| :--- | :---: | :---: |
+| **Actually Stayed (0)** | **1,426** | 167 |
+| **Actually Churned (1)** | 144 | **263** |
 
-Of the 407 customers who churned in the test set, the model identified 263 and missed 144. It also flagged 167 customers who actually stayed.
+- Identified **263 of 407** actual churners while missing 144, and generated 167 false positives.
+- Because a naive "always stays" baseline achieves ~80% accuracy on this imbalanced dataset, **Churn Precision, Recall, and F1** are the primary evaluation metrics.
 
-Accuracy alone is not a good measure here: a model that always predicts "stays" would score about 80%, so churn precision, recall and F1 are the numbers to look at.
+### Key Feature Drivers
 
-### Feature importance
+In the XGBoost model, the strongest predictors were **`NumOfProducts`**, **`IsActiveMember`**, **`Age`**, and **`Geography` (Germany)**—aligning directly with the SQL findings.
 
-In the baseline XGBoost model, the most important features were NumOfProducts, IsActiveMember, Age and Geography (Germany). These are the same factors that stood out in the SQL analysis.
+---
 
-## Limitations
+## Part 3: Application Architecture & Deployment
 
-- One public dataset with 10,000 customers; results are not validated on any other bank's data.
-- Metrics come from a single train / validation / test split, so small differences (for example 0.60 vs 0.63 F1) may partly be noise.
-- The threshold was chosen to balance precision and recall (F1). A real retention campaign would set it using the cost of a missed churner versus the cost of a wasted offer.
-- SQL findings are correlations, not causes.
+The trained model is served via a decoupled **FastAPI** REST API (`api/api.py`) and consumed by an interactive **Streamlit** web application (`frontend/app.py`), containerized with **Docker**.
 
-## Project Structure
+### Project Structure
 
 ```text
-.
-├── data/          dataset
-├── notebook/      Churn_model.ipynb (preprocessing, tuning, threshold selection, evaluation)
-├── sql/           SQL queries for the churn analysis
+churn/
+├── api/
+│   └── api.py                    # FastAPI inference service (/predict endpoint)
+├── data/
+│   └── Churn_Modelling.csv       # Raw dataset
+├── frontend/
+│   └── app.py                    # Streamlit user interface
+├── model/
+│   └── bank_churn_model.joblib   # Saved Scikit-learn + XGBoost pipeline
+├── notebook/
+│   └── Churn_model.ipynb         # EDA, preprocessing, tuning, and evaluation
+├── sql/
+│   └── queries.sql               # MySQL analytical queries
+├── Dockerfile                    # Container configuration
+├── requirements.txt              # Project dependencies
 └── README.md
 ```
 
+### Running Locally
+
+1. **Install dependencies:**
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+2. **Start the FastAPI backend:**
+   ```bash
+   uvicorn api.api:app --host 0.0.0.0 --port 8000 --reload
+   ```
+
+3. **Start the Streamlit frontend (in a second terminal):**
+   ```bash
+   streamlit run frontend/app.py
+   ```
+
+### Running with Docker
+
+```bash
+docker build -t bank-churn-app .
+docker run -p 8501:8501 bank-churn-app
+```
+
+---
+
+## Limitations
+
+- **Single dataset:** Trained and evaluated on one public 10,000-row dataset; external generalization to live banking populations requires further validation.
+- **Single split evaluation:** Metrics reflect one stratified train/validation/test split.
+- **Business threshold trade-offs:** The 0.60 threshold optimizes F1 score; production deployment should calibrate the threshold based on retention offer costs versus customer lifetime value.
+
+---
+
 ## Tech Stack
 
-Python, Pandas, NumPy, Scikit-learn, XGBoost, Joblib, SQL (MySQL syntax), Jupyter Notebook
+- **Machine Learning & Data:** Python, Pandas, NumPy, Scikit-learn, XGBoost, Joblib
+- **Database & Analysis:** SQL (MySQL), Jupyter Notebook
+- **Backend & Frontend:** FastAPI, Pydantic, Uvicorn, Streamlit, Requests
+- **DevOps:** Docker
 
-## Planned Next Steps
-
-- Serve the saved model through a FastAPI endpoint
-- Containerize it with Docker and deploy it
+---
 
 ## Author
 
-**Ansh Thakar**, Diploma in Computer Engineering student
-
-- GitHub: [ansh-thakar](https://github.com/ansh-thakar)
-- Portfolio: [ansh-thakar.github.io/portfolio](https://ansh-thakar.github.io/portfolio)
+**Ansh Thakar** — Diploma in Computer Engineering Student  
+- **GitHub:** [ansh-thakar](https://github.com)  
+- **Portfolio:** [ansh-thakar.github.io/portfolio](https://github.io)
